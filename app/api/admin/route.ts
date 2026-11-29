@@ -1,7 +1,7 @@
 import { env } from "@/lib/server-env";
 import { getChatGPTUser } from "../../chatgpt-auth";
-import { createAccessCode, hashAccessCode, isValidReferralCode } from "../../../lib/portal-auth";
-import { isNetlifyAdminSession } from "../../../lib/netlify-admin-auth";
+import { createAccessCode, hashAccessCode, isValidReferralCode, verifyAccessCode } from "../../../lib/portal-auth";
+import { clearNetlifyAdminCookie, isNetlifyAdminSession } from "../../../lib/netlify-admin-auth";
 import { getAdminLoginConfig } from "../../../lib/admin-login-config";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +72,25 @@ export async function POST(request: Request) {
   try { body = await request.json(); } catch { return Response.json({ error: "Invalid request." }, { status: 400 }); }
   const now = new Date().toISOString();
   const action = body.action;
+
+  if (action === "changeAdminPassword") {
+    const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : "";
+    const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+    if (newPassword.length < 7 || newPassword.length > 100) {
+      return Response.json({ error: "The new password must be between 7 and 100 characters." }, { status: 400 });
+    }
+    const config = await getAdminLoginConfig(env.DB, env.ADMIN_EMAIL, env.ADMIN_ACCESS_CODE);
+    if (!config?.passwordHash || !(await verifyAccessCode(currentPassword, config.passwordHash))) {
+      return Response.json({ error: "The current admin password is not correct." }, { status: 403 });
+    }
+    const newHash = await hashAccessCode(newPassword);
+    await env.DB.prepare("UPDATE portal_settings SET value = ?, updated_at = ? WHERE key = 'admin_access_hash'")
+      .bind(newHash, now).run();
+    await audit(user.email, "admin_password_changed", null, null);
+    return Response.json({ message: "Admin password updated. Sign in again." }, {
+      headers: { "Set-Cookie": clearNetlifyAdminCookie(), "Cache-Control": "no-store" },
+    });
+  }
 
   if (action === "createAffiliate") {
     const name = typeof body.name === "string" ? body.name.trim() : "";
