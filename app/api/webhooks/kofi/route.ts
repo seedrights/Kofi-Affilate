@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 type KofiEvent = {
   verification_token?: string;
   message_id?: string;
+  kofi_transaction_id?: string;
   timestamp?: string;
   type?: string;
   is_public?: boolean | string;
@@ -40,12 +41,13 @@ export async function POST(request: Request) {
   if (payload.verification_token !== env.KOFI_VERIFICATION_TOKEN) {
     return Response.json({ error: "Webhook verification failed." }, { status: 401 });
   }
-  // Ko-fi uses "Tip" for one-time tips and "Subscription" for monthly support.
-  // Sales and commissions are not Seed Garden support payments.
-  if (payload.type !== "Tip" && payload.type !== "Subscription") {
+  // Ko-fi's single-tip test uses "Donation" and kofi_transaction_id. Older
+  // webhook examples use "Tip" and message_id, so accept both formats.
+  if (payload.type !== "Donation" && payload.type !== "Tip" && payload.type !== "Subscription") {
     return Response.json({ ok: true, ignored: true });
   }
-  if (!payload.message_id) return Response.json({ error: "Ko-fi event has no message ID." }, { status: 400 });
+  const transactionId = payload.message_id || payload.kofi_transaction_id;
+  if (!transactionId) return Response.json({ error: "Ko-fi event has no transaction ID." }, { status: 400 });
 
   const amount = Number(payload.amount);
   const currency = typeof payload.currency === "string" ? payload.currency.toUpperCase() : "";
@@ -67,12 +69,15 @@ export async function POST(request: Request) {
   const eventTime = Number.isNaN(reportedTime.getTime()) ? new Date().toISOString() : reportedTime.toISOString();
   const publiclyNamed = payload.is_public === true || payload.is_public === "true";
   const supporterName = publiclyNamed && payload.from_name?.trim() ? payload.from_name.trim().slice(0, 120) : "Private supporter";
-  const status = matchedAffiliate ? "confirmed" : "unverified";
+  // Ko-fi uses this fixed transaction ID in its sample event. Keep the test
+  // visible for verification without counting it as supporter revenue.
+  const isKofiTest = payload.kofi_transaction_id === "00000000-1111-2222-3333-444444444444";
+  const status = isKofiTest ? "excluded" : matchedAffiliate ? "confirmed" : "unverified";
 
   await env.DB.prepare(`INSERT OR IGNORE INTO payments
     (message_id, affiliate_id, referral_code, supporter_name, amount, currency, event_time, status, transaction_type, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(payload.message_id.slice(0, 180), matchedAffiliate?.id ?? null, matchedAffiliate?.referralCode ?? null,
-      supporterName, amount, currency, eventTime, status, payload.type, new Date().toISOString()).run();
+    .bind(transactionId.slice(0, 180), matchedAffiliate?.id ?? null, matchedAffiliate?.referralCode ?? null,
+      supporterName, amount, currency, eventTime, status, payload.type === "Donation" ? "Tip" : payload.type, new Date().toISOString()).run();
   return Response.json({ ok: true });
 }
