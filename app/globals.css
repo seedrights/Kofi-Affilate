@@ -194,7 +194,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .affiliate-form { grid-template-columns: 1fr; }
   .affiliate-form .button-primary { grid-column: auto; }
   .affiliate-item { align-items: flex-start; gap: 9px; }
-  .affiliate-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 94px; }
+  .affiliate-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 120px; }
   .status-switch { width: 100%; }
   .admin-table th, .admin-table td { padding: 10px 9px; }
   .admin-gate section { padding: 30px 23px; }
