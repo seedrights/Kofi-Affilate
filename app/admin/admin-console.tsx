@@ -6,6 +6,7 @@ import { Copy, ExternalLink, Leaf, LogOut, RotateCw, ShieldCheck, UserPlus } fro
 type Affiliate = {
   id: number;
   name: string;
+  email: string | null;
   referralCode: string;
   active: boolean;
   clicks: number;
@@ -43,6 +44,7 @@ export default function AdminConsole({ adminName }: { adminName: string }) {
   const [kofiUrl, setKofiUrl] = useState("");
   const [oneTimeCode, setOneTimeCode] = useState("");
   const [paymentAssignments, setPaymentAssignments] = useState<Record<string, string>>({});
+  const [credentialEdits, setCredentialEdits] = useState<Record<number, { email: string; password: string }>>({});
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -61,9 +63,15 @@ export default function AdminConsole({ adminName }: { adminName: string }) {
     setNotice("");
     try {
       const response = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const result = await response.json();
+      const result = await response.json() as { error?: string; accessCode?: string; message?: string };
       if (!response.ok) throw new Error(result.error ?? "The update could not be saved.");
       if (result.accessCode) setOneTimeCode(result.accessCode);
+      if (body.action === "setAffiliateCredentials" && typeof body.affiliateId === "number") {
+        setCredentialEdits((current) => ({
+          ...current,
+          [body.affiliateId as number]: { email: String(body.email ?? ""), password: "" },
+        }));
+      }
       setNotice(result.message ?? "Saved.");
       await load();
     } catch (error) {
@@ -76,6 +84,13 @@ export default function AdminConsole({ adminName }: { adminName: string }) {
     await action({ action: "createAffiliate", name, referralCode });
     setName("");
     setReferralCode("");
+  }
+
+  async function saveAffiliateCredentials(event: React.FormEvent<HTMLFormElement>, affiliateId: number) {
+    event.preventDefault();
+    const credentials = credentialEdits[affiliateId];
+    if (!credentials) return;
+    await action({ action: "setAffiliateCredentials", affiliateId, ...credentials });
   }
 
   async function signOut() {
@@ -97,7 +112,10 @@ export default function AdminConsole({ adminName }: { adminName: string }) {
             <label>Referral code<input value={referralCode} onChange={(event) => setReferralCode(event.target.value.toUpperCase())} placeholder="S1" minLength={2} maxLength={2} pattern="S[1-6]" title="Choose a code from S1 to S6" required /></label>
             <button className="button-primary" disabled={busy}><UserPlus size={15} /> Add affiliate</button>
           </form>
-          <div className="affiliate-list">{data?.affiliates.map((affiliate) => <article className="affiliate-item" key={affiliate.id}><div className="affiliate-initial">{affiliate.name.slice(0, 1).toUpperCase()}</div><div className="affiliate-info"><strong>{affiliate.name}</strong><span>{affiliate.referralCode} · {affiliate.clicks} clicks · {affiliate.payments} payments</span><small>{affiliate.totals.length ? affiliate.totals.map((item) => money(item.amount, item.currency)).join(" · ") : "No confirmed support yet"}</small></div><div className="affiliate-actions"><a className="small-action" href={`/r/${affiliate.referralCode}`} target="_blank" rel="noreferrer" title="Open referral link"><ExternalLink size={14} /></a><button className="small-action" disabled={busy} onClick={() => void action({ action: "resetAccessCode", affiliateId: affiliate.id })} title="Issue a new access code"><RotateCw size={14} /></button><button className={`status-switch${affiliate.active ? " is-active" : ""}`} disabled={busy} onClick={() => void action({ action: "setAffiliateActive", affiliateId: affiliate.id, active: !affiliate.active })} aria-label={`${affiliate.active ? "Deactivate" : "Activate"} ${affiliate.name}`}>{affiliate.active ? "Active" : "Paused"}</button></div></article>)}</div>
+          <div className="affiliate-list">{data?.affiliates.map((affiliate) => {
+            const credentials = credentialEdits[affiliate.id] ?? { email: affiliate.email ?? "", password: "" };
+            return <article className="affiliate-item" key={affiliate.id}><div className="affiliate-initial">{affiliate.name.slice(0, 1).toUpperCase()}</div><div className="affiliate-info"><strong>{affiliate.name}</strong><span>{affiliate.referralCode} · {affiliate.clicks} clicks · {affiliate.payments} payments</span><small>{affiliate.totals.length ? affiliate.totals.map((item) => money(item.amount, item.currency)).join(" · ") : "No confirmed support yet"}</small><form className="affiliate-credentials-form" onSubmit={(event) => void saveAffiliateCredentials(event, affiliate.id)}><input type="text" autoComplete="username" aria-label={`${affiliate.name} login ID`} value={credentials.email} onChange={(event) => setCredentialEdits((current) => ({ ...current, [affiliate.id]: { ...credentials, email: event.target.value } }))} placeholder="name@seed" required /><input type="password" autoComplete="new-password" aria-label={`${affiliate.name} new password`} value={credentials.password} onChange={(event) => setCredentialEdits((current) => ({ ...current, [affiliate.id]: { ...credentials, password: event.target.value } }))} placeholder="New password (8+ characters)" minLength={8} required /><button className="table-action" disabled={busy || !affiliate.active}>Save login</button></form></div><div className="affiliate-actions"><a className="small-action" href={`/r/${affiliate.referralCode}`} target="_blank" rel="noreferrer" title="Open referral link"><ExternalLink size={14} /></a><button className="small-action" disabled={busy} onClick={() => void action({ action: "resetAccessCode", affiliateId: affiliate.id })} title="Issue a random access code"><RotateCw size={14} /></button><button className={`status-switch${affiliate.active ? " is-active" : ""}`} disabled={busy} onClick={() => void action({ action: "setAffiliateActive", affiliateId: affiliate.id, active: !affiliate.active })} aria-label={`${affiliate.active ? "Deactivate" : "Activate"} ${affiliate.name}`}>{affiliate.active ? "Active" : "Paused"}</button></div></article>;
+          })}</div>
           {!data?.affiliates.length && <div className="admin-empty">Add your first affiliate to create their private calendar and referral link.</div>}
         </section>
 

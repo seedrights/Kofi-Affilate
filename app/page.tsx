@@ -82,8 +82,8 @@ export default function Home() {
   const [selectedDay, setSelectedDay] = useState(() => dateKey(new Date()));
   const [loading, setLoading] = useState(false);
   const [loginError, setLoginError] = useState("");
-  const [affiliateCode, setAffiliateCode] = useState("");
-  const [accessCode, setAccessCode] = useState("");
+  const [loginId, setLoginId] = useState("");
+  const [password, setPassword] = useState("");
   const [copied, setCopied] = useState(false);
 
   const refreshDashboard = useCallback(async (selectedMonth: Date) => {
@@ -138,9 +138,9 @@ export default function Home() {
       const response = await fetch("/api/affiliate/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ referralCode: affiliateCode, accessCode }),
+        body: JSON.stringify({ loginId, password }),
       });
-      const data = await response.json();
+      const data = await response.json() as { error?: string };
       if (!response.ok) throw new Error(data.error ?? "Could not sign in.");
       setMonth(currentMonth());
       setSelectedDay(dateKey(new Date()));
@@ -155,8 +155,8 @@ export default function Home() {
   async function logout() {
     await fetch("/api/affiliate/logout", { method: "POST" });
     setDashboard(null);
-    setAffiliateCode("");
-    setAccessCode("");
+    setLoginId("");
+    setPassword("");
   }
 
   async function copyReferralLink() {
@@ -182,10 +182,10 @@ export default function Home() {
           <h1>Your support,<br /><em>beautifully tracked.</em></h1>
           <p className="welcome-copy">Sign in to see your referral activity and the support you’ve helped bring to Seed Garden.</p>
           <form className="login-form" onSubmit={login}>
-            <label htmlFor="affiliate-code">Affiliate code</label>
-            <input id="affiliate-code" autoComplete="username" value={affiliateCode} onChange={(event) => setAffiliateCode(event.target.value.toUpperCase())} placeholder="For example, S1" minLength={2} maxLength={2} pattern="S[1-6]" required />
-            <label htmlFor="access-code">Your access code</label>
-            <input id="access-code" type="password" autoComplete="current-password" value={accessCode} onChange={(event) => setAccessCode(event.target.value)} placeholder="Enter your private access code" required />
+            <label htmlFor="affiliate-login-id">Login ID</label>
+            <input id="affiliate-login-id" autoComplete="username" value={loginId} onChange={(event) => setLoginId(event.target.value)} placeholder="name@seed" required />
+            <label htmlFor="affiliate-password">Password</label>
+            <input id="affiliate-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" required />
             {loginError && <p className="form-error" role="alert">{loginError}</p>}
             <button className="button-primary login-button" disabled={loading}>{loading ? "Signing in…" : <><LockKeyhole size={16} /> Sign in to your dashboard</>}</button>
           </form>

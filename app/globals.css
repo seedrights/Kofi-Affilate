@@ -143,6 +143,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .affiliate-info strong { overflow: hidden; color: #342d23; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .affiliate-info span, .affiliate-info small { color: #8a7c66; font-size: 11px; }
 .affiliate-actions { display: flex; align-items: center; gap: 6px; }
+.affiliate-credentials-form { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px; }
+.affiliate-credentials-form input { width: min(100%, 150px); min-height: 32px; padding: 6px 9px; border: 1px solid #e5d8c1; border-radius: 8px; background: #fffdf8; color: #514635; font-size: 12px; }
+.affiliate-credentials-form input:focus-visible { outline: 2px solid #a87831; outline-offset: 2px; }
 .small-action { display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-width: 32px; height: 31px; padding: 0 8px; border: 1px solid #e6d9c3; border-radius: 8px; background: #fffdf8; color: #72562e; cursor: pointer; font-size: 11px; text-decoration: none; }
 .small-action:hover { border-color: #c9a56e; background: #fbf2e2; }
 .small-action:disabled { opacity: .55; cursor: wait; }

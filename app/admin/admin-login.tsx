@@ -4,7 +4,8 @@ import { useState } from "react";
 import { LockKeyhole } from "lucide-react";
 
 export default function AdminLogin() {
-  const [accessCode, setAccessCode] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -16,7 +17,7 @@ export default function AdminLogin() {
       const response = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accessCode }),
+        body: JSON.stringify({ email, password }),
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? "Could not sign in.");
@@ -32,10 +33,12 @@ export default function AdminLogin() {
       <section>
         <div className="eyebrow">SEED GARDEN · ADMIN</div>
         <h1>Administrator sign-in</h1>
-        <p>Enter the private admin access code to manage affiliate profiles and support records.</p>
+        <p>Use the administrator email configured for this portal, if set, and your private admin access code.</p>
         <form className="login-form admin-login-form" onSubmit={submit}>
-          <label htmlFor="admin-access-code">Admin access code</label>
-          <input id="admin-access-code" type="password" autoComplete="current-password" value={accessCode} onChange={(event) => setAccessCode(event.target.value)} required />
+          <label htmlFor="admin-email">Admin email or login ID</label>
+          <input id="admin-email" type="text" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} />
+          <label htmlFor="admin-password">Admin access code</label>
+          <input id="admin-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={24} required />
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="button-primary admin-signin" disabled={loading}>
             <LockKeyhole size={16} /> {loading ? "Signing in…" : "Sign in to admin"}

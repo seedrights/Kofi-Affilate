@@ -10,10 +10,12 @@ export async function POST(request: Request) {
     return Response.json({ error: "Cross-site sign-in is not allowed." }, { status: 403 });
   }
 
-  let body: { accessCode?: unknown };
-  try { body = await request.json(); } catch { return Response.json({ error: "Enter the admin access code." }, { status: 400 }); }
-  if (typeof body.accessCode !== "string" || body.accessCode !== env.ADMIN_ACCESS_CODE) {
-    return Response.json({ error: "That admin access code is not correct." }, { status: 401 });
+  let body: { email?: unknown; password?: unknown; accessCode?: unknown };
+  try { body = await request.json(); } catch { return Response.json({ error: "Enter your admin login ID and password." }, { status: 400 }); }
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = typeof body.password === "string" ? body.password : body.accessCode;
+  if ((env.ADMIN_EMAIL && email !== env.ADMIN_EMAIL.toLowerCase()) || password !== env.ADMIN_ACCESS_CODE) {
+    return Response.json({ error: "The admin login ID or password is not correct." }, { status: 401 });
   }
 
   return Response.json({ ok: true }, {

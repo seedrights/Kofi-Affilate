@@ -26,8 +26,8 @@ export async function GET(request: Request) {
   if (!(await adminUser(request))) return Response.json({ error: "Admin access is required." }, { status: 403 });
 
   const [affiliateResult, paymentResult, settingResult] = await Promise.all([
-    env.DB.prepare("SELECT id, name, referral_code AS referralCode, active FROM affiliates ORDER BY created_at DESC")
-      .all<{ id: number; name: string; referralCode: string; active: number }>(),
+    env.DB.prepare("SELECT id, name, email, referral_code AS referralCode, active FROM affiliates ORDER BY created_at DESC")
+      .all<{ id: number; name: string; email: string | null; referralCode: string; active: number }>(),
     env.DB.prepare(`SELECT p.message_id AS messageId, p.supporter_name AS supporterName, p.amount, p.currency,
       p.event_time AS eventTime, p.referral_code AS referralCode, a.name AS affiliateName, p.status,
       p.transaction_type AS transactionType FROM payments p LEFT JOIN affiliates a ON a.id = p.affiliate_id
@@ -110,6 +110,28 @@ export async function POST(request: Request) {
     await env.DB.prepare("DELETE FROM affiliate_sessions WHERE affiliate_id = ?").bind(affiliateId).run();
     await audit(user.email, "affiliate_access_reset", String(affiliateId), null);
     return Response.json({ message: "A new access code is ready. Copy it now and share it privately.", accessCode });
+  }
+
+  if (action === "setAffiliateCredentials") {
+    const affiliateId = Number(body.affiliateId);
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!Number.isInteger(affiliateId) || affiliateId < 1 || email.length > 120 || !/^[a-z0-9._+-]+@[a-z0-9.-]+$/.test(email) || password.length < 8 || password.length > 100) {
+      return Response.json({ error: "Enter a valid login ID and a password of at least 8 characters." }, { status: 400 });
+    }
+    const affiliate = await env.DB.prepare("SELECT id, name, referral_code AS referralCode FROM affiliates WHERE id = ? LIMIT 1")
+      .bind(affiliateId).first<{ id: number; name: string; referralCode: string }>();
+    if (!affiliate) return Response.json({ error: "Affiliate not found." }, { status: 404 });
+    const accessHash = await hashAccessCode(password);
+    try {
+      await env.DB.prepare("UPDATE affiliates SET email = ?, access_hash = ? WHERE id = ?")
+        .bind(email, accessHash, affiliateId).run();
+    } catch {
+      return Response.json({ error: "That login ID is already assigned to another affiliate." }, { status: 409 });
+    }
+    await env.DB.prepare("DELETE FROM affiliate_sessions WHERE affiliate_id = ?").bind(affiliateId).run();
+    await audit(user.email, "affiliate_credentials_updated", String(affiliateId), { email, referralCode: affiliate.referralCode });
+    return Response.json({ message: `Login ID and password updated for ${affiliate.name}.` });
   }
 
   if (action === "setAffiliateActive") {
