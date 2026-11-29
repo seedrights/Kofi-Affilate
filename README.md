@@ -1,6 +1,6 @@
 # Seed-Affilate
 
-Seed Garden's private affiliate calendar portal. Affiliates sign in with their referral code and individual access code. The portal tracks clicks separately from payment totals and includes only Ko-fi donations with one unambiguous matching referral code.
+Seed Garden's private affiliate calendar portal. Affiliates sign in with their two-character referral code (`S1`–`S6`) and individual access code. The portal tracks clicks separately from payment totals and includes only Ko-fi donations with one unambiguous matching referral code.
 
 ## Local run
 

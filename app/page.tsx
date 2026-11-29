@@ -183,7 +183,7 @@ export default function Home() {
           <p className="welcome-copy">Sign in to see your referral activity and the support you’ve helped bring to Seed Garden.</p>
           <form className="login-form" onSubmit={login}>
             <label htmlFor="affiliate-code">Affiliate code</label>
-            <input id="affiliate-code" autoComplete="username" value={affiliateCode} onChange={(event) => setAffiliateCode(event.target.value.toUpperCase())} placeholder="For example, SG01" required />
+            <input id="affiliate-code" autoComplete="username" value={affiliateCode} onChange={(event) => setAffiliateCode(event.target.value.toUpperCase())} placeholder="For example, S1" minLength={2} maxLength={2} pattern="S[1-6]" required />
             <label htmlFor="access-code">Your access code</label>
             <input id="access-code" type="password" autoComplete="current-password" value={accessCode} onChange={(event) => setAccessCode(event.target.value)} placeholder="Enter your private access code" required />
             {loginError && <p className="form-error" role="alert">{loginError}</p>}

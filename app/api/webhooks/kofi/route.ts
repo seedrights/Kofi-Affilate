@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   }
 
   const message = typeof payload.message === "string" ? payload.message.toUpperCase() : "";
-  const possibleCodes = [...new Set(message.match(/[A-Z0-9]{3,16}/g) ?? [])];
+  const possibleCodes = [...new Set(message.match(/\bS[1-6]\b/g) ?? [])];
   let matchedAffiliate: { id: number; referralCode: string } | null = null;
   if (possibleCodes.length) {
     const placeholders = possibleCodes.map(() => "?").join(",");

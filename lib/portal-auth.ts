@@ -70,7 +70,7 @@ export function sessionExpiresAt(): string {
 }
 
 export function isValidReferralCode(value: string): boolean {
-  return /^[A-Z0-9]{3,16}$/.test(value);
+  return /^S[1-6]$/.test(value);
 }
 
 export async function requireAffiliate(request: Request, db: D1Database) {

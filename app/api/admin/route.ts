@@ -64,7 +64,7 @@ export async function POST(request: Request) {
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const referralCode = typeof body.referralCode === "string" ? body.referralCode.trim().toUpperCase() : "";
     if (name.length < 2 || name.length > 80 || !isValidReferralCode(referralCode)) {
-      return Response.json({ error: "Add a name and a unique 3–16 character referral code using letters and numbers." }, { status: 400 });
+      return Response.json({ error: "Add a name and choose a referral code from S1 to S6." }, { status: 400 });
     }
     const accessCode = createAccessCode();
     const accessHash = await hashAccessCode(accessCode);
