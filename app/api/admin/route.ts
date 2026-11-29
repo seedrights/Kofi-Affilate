@@ -1,0 +1,133 @@
+import { env } from "cloudflare:workers";
+import { getChatGPTUser } from "../../chatgpt-auth";
+import { createAccessCode, hashAccessCode, isValidReferralCode } from "../../../lib/portal-auth";
+
+export const dynamic = "force-dynamic";
+
+async function adminUser() {
+  const user = await getChatGPTUser();
+  if (!user || !env.ADMIN_EMAIL || user.email.toLowerCase() !== env.ADMIN_EMAIL.toLowerCase()) return null;
+  return user;
+}
+
+export async function GET() {
+  if (!env.DB) return Response.json({ error: "The portal database is not connected yet." }, { status: 503 });
+  if (!(await adminUser())) return Response.json({ error: "Admin access is required." }, { status: 403 });
+
+  const [affiliateResult, paymentResult, settingResult] = await Promise.all([
+    env.DB.prepare("SELECT id, name, referral_code AS referralCode, active FROM affiliates ORDER BY created_at DESC")
+      .all<{ id: number; name: string; referralCode: string; active: number }>(),
+    env.DB.prepare(`SELECT p.message_id AS messageId, p.supporter_name AS supporterName, p.amount, p.currency,
+      p.event_time AS eventTime, p.referral_code AS referralCode, a.name AS affiliateName, p.status,
+      p.transaction_type AS transactionType FROM payments p LEFT JOIN affiliates a ON a.id = p.affiliate_id
+      ORDER BY p.event_time DESC LIMIT 50`).all<{
+        messageId: string; supporterName: string; amount: number; currency: string; eventTime: string;
+        referralCode: string | null; affiliateName: string | null; status: "confirmed" | "unverified" | "excluded"; transactionType: string;
+      }>(),
+    env.DB.prepare("SELECT value FROM portal_settings WHERE key = 'kofi_url' LIMIT 1").first<{ value: string }>(),
+  ]);
+
+  const affiliates = [];
+  for (const affiliate of affiliateResult.results ?? []) {
+    const [clicks, payments] = await Promise.all([
+      env.DB.prepare("SELECT COUNT(*) AS count FROM click_events WHERE affiliate_id = ?").bind(affiliate.id).first<{ count: number }>(),
+      env.DB.prepare("SELECT currency, SUM(amount) AS amount, COUNT(*) AS count FROM payments WHERE affiliate_id = ? AND status = 'confirmed' GROUP BY currency")
+        .bind(affiliate.id).all<{ currency: string; amount: number; count: number }>(),
+    ]);
+    affiliates.push({
+      ...affiliate,
+      active: Boolean(affiliate.active),
+      clicks: Number(clicks?.count ?? 0),
+      payments: (payments.results ?? []).reduce((sum, item) => sum + Number(item.count), 0),
+      totals: (payments.results ?? []).map((item) => ({ currency: item.currency, amount: Number(item.amount ?? 0) })),
+    });
+  }
+
+  return Response.json({ affiliates, payments: paymentResult.results ?? [], kofiUrl: settingResult?.value ?? "" }, {
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+export async function POST(request: Request) {
+  if (!env.DB) return Response.json({ error: "The portal database is not connected yet." }, { status: 503 });
+  const user = await adminUser();
+  if (!user) return Response.json({ error: "Admin access is required." }, { status: 403 });
+  const origin = request.headers.get("origin");
+  if (origin !== new URL(request.url).origin) return Response.json({ error: "Cross-site admin requests are not allowed." }, { status: 403 });
+
+  let body: Record<string, unknown>;
+  try { body = await request.json(); } catch { return Response.json({ error: "Invalid request." }, { status: 400 }); }
+  const now = new Date().toISOString();
+  const action = body.action;
+
+  if (action === "createAffiliate") {
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const referralCode = typeof body.referralCode === "string" ? body.referralCode.trim().toUpperCase() : "";
+    if (name.length < 2 || name.length > 80 || !isValidReferralCode(referralCode)) {
+      return Response.json({ error: "Add a name and a unique 3–16 character referral code using letters and numbers." }, { status: 400 });
+    }
+    const accessCode = createAccessCode();
+    const accessHash = await hashAccessCode(accessCode);
+    try {
+      const inserted = await env.DB.prepare("INSERT INTO affiliates (name, referral_code, access_hash, active, created_at) VALUES (?, ?, ?, 1, ?) RETURNING id")
+        .bind(name, referralCode, accessHash, now).first<{ id: number }>();
+      await audit(user.email, "affiliate_created", String(inserted?.id ?? ""), { referralCode });
+      return Response.json({ message: `${name} was added. Copy their access code now.`, accessCode });
+    } catch {
+      return Response.json({ error: "That referral code is already in use. Choose another one." }, { status: 409 });
+    }
+  }
+
+  if (action === "resetAccessCode") {
+    const affiliateId = Number(body.affiliateId);
+    if (!Number.isInteger(affiliateId) || affiliateId < 1) return Response.json({ error: "Invalid affiliate." }, { status: 400 });
+    const accessCode = createAccessCode();
+    const accessHash = await hashAccessCode(accessCode);
+    const result = await env.DB.prepare("UPDATE affiliates SET access_hash = ? WHERE id = ?").bind(accessHash, affiliateId).run();
+    if (!result.meta.changes) return Response.json({ error: "Affiliate not found." }, { status: 404 });
+    await env.DB.prepare("DELETE FROM affiliate_sessions WHERE affiliate_id = ?").bind(affiliateId).run();
+    await audit(user.email, "affiliate_access_reset", String(affiliateId), null);
+    return Response.json({ message: "A new access code is ready. Copy it now and share it privately.", accessCode });
+  }
+
+  if (action === "setAffiliateActive") {
+    const affiliateId = Number(body.affiliateId);
+    if (!Number.isInteger(affiliateId) || affiliateId < 1 || typeof body.active !== "boolean") return Response.json({ error: "Invalid affiliate update." }, { status: 400 });
+    const result = await env.DB.prepare("UPDATE affiliates SET active = ? WHERE id = ?").bind(body.active ? 1 : 0, affiliateId).run();
+    if (!result.meta.changes) return Response.json({ error: "Affiliate not found." }, { status: 404 });
+    if (!body.active) await env.DB.prepare("DELETE FROM affiliate_sessions WHERE affiliate_id = ?").bind(affiliateId).run();
+    await audit(user.email, body.active ? "affiliate_activated" : "affiliate_deactivated", String(affiliateId), null);
+    return Response.json({ message: `Affiliate ${body.active ? "activated" : "paused"}.` });
+  }
+
+  if (action === "setKofiUrl") {
+    const raw = typeof body.kofiUrl === "string" ? body.kofiUrl.trim() : "";
+    let url: URL;
+    try { url = new URL(raw); } catch { return Response.json({ error: "Enter a valid Ko-fi URL." }, { status: 400 }); }
+    if (url.protocol !== "https:" || !["ko-fi.com", "www.ko-fi.com"].includes(url.hostname)) {
+      return Response.json({ error: "Use the official https://ko-fi.com address for Seed Garden." }, { status: 400 });
+    }
+    await env.DB.prepare(`INSERT INTO portal_settings (key, value, updated_at) VALUES ('kofi_url', ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).bind(url.toString(), now).run();
+    await audit(user.email, "kofi_url_updated", null, null);
+    return Response.json({ message: "Ko-fi destination saved." });
+  }
+
+  if (action === "setPaymentStatus") {
+    const messageId = typeof body.messageId === "string" ? body.messageId : "";
+    const status = body.status;
+    const reason = typeof body.reason === "string" ? body.reason.slice(0, 80) : "admin_adjustment";
+    if (!messageId || (status !== "confirmed" && status !== "excluded")) return Response.json({ error: "Invalid payment adjustment." }, { status: 400 });
+    const result = await env.DB.prepare("UPDATE payments SET status = ? WHERE message_id = ?").bind(status, messageId).run();
+    if (!result.meta.changes) return Response.json({ error: "Payment not found." }, { status: 404 });
+    await audit(user.email, status === "excluded" ? "payment_excluded" : "payment_restored", messageId, { reason });
+    return Response.json({ message: status === "excluded" ? "Payment excluded from totals." : "Payment restored to confirmed totals." });
+  }
+
+  return Response.json({ error: "Unknown admin action." }, { status: 400 });
+}
+
+async function audit(actorEmail: string, action: string, subjectId: string | null, details: unknown) {
+  await env.DB?.prepare("INSERT INTO portal_audit (actor_email, action, subject_id, details, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(actorEmail, action, subjectId, details ? JSON.stringify(details) : null, new Date().toISOString()).run();
+}
