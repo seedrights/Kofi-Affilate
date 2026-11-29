@@ -121,18 +121,6 @@ export async function POST(request: Request) {
     }
   }
 
-  if (action === "resetAccessCode") {
-    const affiliateId = Number(body.affiliateId);
-    if (!Number.isInteger(affiliateId) || affiliateId < 1) return Response.json({ error: "Invalid affiliate." }, { status: 400 });
-    const accessCode = createAccessCode();
-    const accessHash = await hashAccessCode(accessCode);
-    const result = await env.DB.prepare("UPDATE affiliates SET access_hash = ? WHERE id = ?").bind(accessHash, affiliateId).run();
-    if (!result.meta.changes) return Response.json({ error: "Affiliate not found." }, { status: 404 });
-    await env.DB.prepare("DELETE FROM affiliate_sessions WHERE affiliate_id = ?").bind(affiliateId).run();
-    await audit(user.email, "affiliate_access_reset", String(affiliateId), null);
-    return Response.json({ message: "A new access code is ready. Copy it now and share it privately.", accessCode });
-  }
-
   if (action === "setAffiliateCredentials") {
     const affiliateId = Number(body.affiliateId);
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
