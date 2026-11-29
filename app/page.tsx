@@ -140,8 +140,8 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ loginId, password }),
       });
-      const data = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(data.error ?? "Could not sign in.");
+      const data = await response.json().catch(() => null) as { error?: string } | null;
+      if (!response.ok) throw new Error(data?.error ?? "The sign-in service is unavailable. Please try again shortly.");
       setMonth(currentMonth());
       setSelectedDay(dateKey(new Date()));
       await refreshDashboard(currentMonth());

@@ -14,30 +14,52 @@ export async function POST(request: Request) {
     return Response.json({ error: "The login ID or password is not correct." }, { status: 401 });
   }
 
-  const affiliate = loginId.includes("@")
-    ? await env.DB.prepare("SELECT id, referral_code AS referralCode, access_hash AS accessHash FROM affiliates WHERE LOWER(email) = ? AND active = 1 LIMIT 1")
-      .bind(loginId).first<{ id: number; referralCode: string; accessHash: string }>()
-    : isValidReferralCode(loginId)
-      ? await env.DB.prepare("SELECT id, referral_code AS referralCode, access_hash AS accessHash FROM affiliates WHERE referral_code = ? AND active = 1 LIMIT 1")
+  let affiliate: { id: number; referralCode: string; accessHash: string } | null;
+  try {
+    affiliate = loginId.includes("@")
+      ? await env.DB.prepare("SELECT id, referral_code AS referralCode, access_hash AS accessHash FROM affiliates WHERE LOWER(email) = ? AND active = 1 LIMIT 1")
         .bind(loginId).first<{ id: number; referralCode: string; accessHash: string }>()
-      : null;
+      : isValidReferralCode(loginId)
+        ? await env.DB.prepare("SELECT id, referral_code AS referralCode, access_hash AS accessHash FROM affiliates WHERE referral_code = ? AND active = 1 LIMIT 1")
+          .bind(loginId).first<{ id: number; referralCode: string; accessHash: string }>()
+        : null;
+  } catch (error) {
+    console.error("Affiliate account lookup failed", error);
+    return Response.json({ error: "Sign-in is temporarily unavailable. Please try again shortly.", code: "account_lookup" }, { status: 503 });
+  }
   if (!affiliate) return Response.json({ error: "The login ID or password is not correct." }, { status: 401 });
 
   const bucket = Math.floor(Date.now() / (15 * 60 * 1000));
-  const attempts = await env.DB.prepare("SELECT attempts FROM affiliate_login_attempts WHERE referral_code = ? AND bucket = ?")
-    .bind(affiliate.referralCode, bucket).first<{ attempts: number }>();
-  if ((attempts?.attempts ?? 0) >= 10) return Response.json({ error: "Too many attempts. Please wait 15 minutes before trying again." }, { status: 429 });
-  await env.DB.prepare(`INSERT INTO affiliate_login_attempts (referral_code, bucket, attempts) VALUES (?, ?, 1)
-    ON CONFLICT(referral_code, bucket) DO UPDATE SET attempts = attempts + 1`).bind(affiliate.referralCode, bucket).run();
+  try {
+    const attempts = await env.DB.prepare("SELECT attempts FROM affiliate_login_attempts WHERE referral_code = ? AND bucket = ?")
+      .bind(affiliate.referralCode, bucket).first<{ attempts: number }>();
+    if ((attempts?.attempts ?? 0) >= 10) return Response.json({ error: "Too many attempts. Please wait 15 minutes before trying again." }, { status: 429 });
+    await env.DB.prepare(`INSERT INTO affiliate_login_attempts (referral_code, bucket, attempts) VALUES (?, ?, 1)
+      ON CONFLICT(referral_code, bucket) DO UPDATE SET attempts = attempts + 1`).bind(affiliate.referralCode, bucket).run();
+  } catch (error) {
+    console.error("Affiliate login attempt recording failed", error);
+    return Response.json({ error: "Sign-in is temporarily unavailable. Please try again shortly.", code: "attempt_record" }, { status: 503 });
+  }
 
-  if (!(await verifyAccessCode(password, affiliate.accessHash))) {
+  let passwordMatches = false;
+  try { passwordMatches = await verifyAccessCode(password, affiliate.accessHash); }
+  catch (error) {
+    console.error("Affiliate password verification failed", error);
+    return Response.json({ error: "Sign-in is temporarily unavailable. Please try again shortly.", code: "password_check" }, { status: 503 });
+  }
+  if (!passwordMatches) {
     return Response.json({ error: "The login ID or password is not correct." }, { status: 401 });
   }
 
   const token = createSessionToken();
   const tokenHash = await hashSessionToken(token);
   const createdAt = new Date().toISOString();
-  await env.DB.prepare("INSERT INTO affiliate_sessions (token_hash, affiliate_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
-    .bind(tokenHash, affiliate.id, sessionExpiresAt(), createdAt).run();
+  try {
+    await env.DB.prepare("INSERT INTO affiliate_sessions (token_hash, affiliate_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .bind(tokenHash, affiliate.id, sessionExpiresAt(), createdAt).run();
+  } catch (error) {
+    console.error("Affiliate session creation failed", error);
+    return Response.json({ error: "Sign-in is temporarily unavailable. Please try again shortly.", code: "session_create" }, { status: 503 });
+  }
   return Response.json({ ok: true }, { headers: { "Set-Cookie": sessionCookie(token), "Cache-Control": "no-store" } });
 }
