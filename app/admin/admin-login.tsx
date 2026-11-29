@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { LockKeyhole } from "lucide-react";
+import Link from "next/link";
 
 export default function AdminLogin() {
   const [email, setEmail] = useState("");
@@ -38,13 +39,13 @@ export default function AdminLogin() {
           <label htmlFor="admin-email">Admin email or login ID</label>
           <input id="admin-email" type="text" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} />
           <label htmlFor="admin-password">Admin access code</label>
-          <input id="admin-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={24} required />
+          <input id="admin-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={7} required />
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="button-primary admin-signin" disabled={loading}>
             <LockKeyhole size={16} /> {loading ? "Signing in…" : "Sign in to admin"}
           </button>
         </form>
-        <a className="back-link" href="/">Back to affiliate sign-in</a>
+        <Link className="back-link" href="/">Back to affiliate sign-in</Link>
       </section>
     </main>
   );
