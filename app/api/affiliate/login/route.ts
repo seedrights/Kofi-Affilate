@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   const loginId = typeof body.loginId === "string" ? body.loginId.trim().toLowerCase() :
     typeof body.referralCode === "string" ? body.referralCode.trim().toUpperCase() : "";
   const password = typeof body.password === "string" ? body.password : typeof body.accessCode === "string" ? body.accessCode : "";
-  if (loginId.length < 2 || loginId.length > 120 || password.length < 8 || password.length > 100) {
+  if (loginId.length < 2 || loginId.length > 120 || password.length < 7 || password.length > 100) {
     return Response.json({ error: "The login ID or password is not correct." }, { status: 401 });
   }
 

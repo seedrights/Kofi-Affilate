@@ -6,12 +6,12 @@ import pg from "pg";
 const credentialsPath = fileURLToPath(new URL("../credentials.txt", import.meta.url));
 const source = await readFile(credentialsPath, "utf8");
 const affiliates = [...source.matchAll(/^S([1-4]) — [^\n]+\nTarget login ID: ([^\n]+)\nTarget password: ([^\n]+)/gm)]
-  .map((match) => ({ code: `S${match[1]}`, email: match[2].trim().toLowerCase(), password: match[3].trim() }));
+  .map((match) => ({ code: `S${match[1]}`, name: match[0].split("\n")[0].split(" — ")[1], email: match[2].trim().toLowerCase(), password: match[3].trim() }));
 const adminSection = source.split("ADMIN PORTAL")[1] ?? "";
 const adminEmail = adminSection.match(/^Target login ID: ([^\n]+)/m)?.[1].trim().toLowerCase();
 const adminPassword = adminSection.match(/^Target password: ([^\n]+)/m)?.[1].trim();
 
-if (affiliates.length !== 4 || affiliates.some((item) => item.password.length < 8) ||
+if (affiliates.length !== 4 || affiliates.some((item) => item.password.length < 7) ||
   !adminEmail || !adminPassword || adminPassword.length < 24) {
   throw new Error("The ignored credentials.txt does not contain four affiliates and a strong admin login.");
 }
@@ -52,8 +52,8 @@ try {
   await client.query("BEGIN");
   for (const affiliate of affiliates) {
     const result = await client.query(
-      "UPDATE affiliates SET email = $1, access_hash = $2, active = 1 WHERE referral_code = $3",
-      [affiliate.email, hashPassword(affiliate.password), affiliate.code],
+      "UPDATE affiliates SET name = $1, email = $2, access_hash = $3, active = 1 WHERE referral_code = $4",
+      [affiliate.name, affiliate.email, hashPassword(affiliate.password), affiliate.code],
     );
     if (result.rowCount !== 1) throw new Error(`Affiliate ${affiliate.code} was not found.`);
   }

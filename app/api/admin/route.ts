@@ -118,8 +118,8 @@ export async function POST(request: Request) {
     const affiliateId = Number(body.affiliateId);
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body.password === "string" ? body.password : "";
-    if (!Number.isInteger(affiliateId) || affiliateId < 1 || email.length > 120 || !/^[a-z0-9._+-]+@[a-z0-9.-]+$/.test(email) || password.length < 8 || password.length > 100) {
-      return Response.json({ error: "Enter a valid login ID and a password of at least 8 characters." }, { status: 400 });
+    if (!Number.isInteger(affiliateId) || affiliateId < 1 || email.length > 120 || !/^[a-z0-9._+-]+@[a-z0-9.-]+$/.test(email) || password.length < 7 || password.length > 100) {
+      return Response.json({ error: "Enter a valid login ID and a password of at least 7 characters." }, { status: 400 });
     }
     const affiliate = await env.DB.prepare("SELECT id, name, referral_code AS referralCode FROM affiliates WHERE id = ? LIMIT 1")
       .bind(affiliateId).first<{ id: number; name: string; referralCode: string }>();
