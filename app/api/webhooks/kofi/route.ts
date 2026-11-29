@@ -40,7 +40,11 @@ export async function POST(request: Request) {
   if (payload.verification_token !== env.KOFI_VERIFICATION_TOKEN) {
     return Response.json({ error: "Webhook verification failed." }, { status: 401 });
   }
-  if (payload.type !== "Donation") return Response.json({ ok: true, ignored: true });
+  // Ko-fi uses "Tip" for one-time tips and "Subscription" for monthly support.
+  // Sales and commissions are not Seed Garden support payments.
+  if (payload.type !== "Tip" && payload.type !== "Subscription") {
+    return Response.json({ ok: true, ignored: true });
+  }
   if (!payload.message_id) return Response.json({ error: "Ko-fi event has no message ID." }, { status: 400 });
 
   const amount = Number(payload.amount);
