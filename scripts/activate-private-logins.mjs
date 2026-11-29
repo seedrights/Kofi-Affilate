@@ -46,6 +46,11 @@ async function readConnectionString() {
 }
 
 const connectionString = await readConnectionString();
+let connectionUrl;
+try { connectionUrl = new URL(connectionString); } catch { throw new Error("That is not a Neon connection string."); }
+if (!['postgres:', 'postgresql:'].includes(connectionUrl.protocol) || !connectionUrl.hostname.endsWith('.neon.tech')) {
+  throw new Error("That is not a Neon connection string.");
+}
 const pool = new pg.Pool({ connectionString, max: 1, connectionTimeoutMillis: 8_000 });
 const client = await pool.connect();
 try {
