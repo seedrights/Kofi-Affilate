@@ -36,15 +36,15 @@ export async function POST(request: Request) {
       .bind(affiliate.referralCode, bucket).first<{ attempts: number }>();
   } catch (error) {
     console.error("Affiliate login attempt lookup failed", error);
-    return Response.json({ error: "Sign-in is temporarily unavailable.", code: "attempt_read", sqlState: (error as { code?: string })?.code ?? null }, { status: 503 });
+    return Response.json({ error: "Sign-in is temporarily unavailable.", code: "attempt_read" }, { status: 503 });
   }
   if ((attempts?.attempts ?? 0) >= 10) return Response.json({ error: "Too many attempts. Please wait 15 minutes before trying again." }, { status: 429 });
   try {
     await env.DB.prepare(`INSERT INTO affiliate_login_attempts (referral_code, bucket, attempts) VALUES (?, ?, 1)
-      ON CONFLICT(referral_code, bucket) DO UPDATE SET attempts = attempts + 1`).bind(affiliate.referralCode, bucket).run();
+      ON CONFLICT(referral_code, bucket) DO UPDATE SET attempts = affiliate_login_attempts.attempts + 1`).bind(affiliate.referralCode, bucket).run();
   } catch (error) {
     console.error("Affiliate login attempt recording failed", error);
-    return Response.json({ error: "Sign-in is temporarily unavailable.", code: "attempt_write", sqlState: (error as { code?: string })?.code ?? null }, { status: 503 });
+    return Response.json({ error: "Sign-in is temporarily unavailable.", code: "attempt_write" }, { status: 503 });
   }
 
   let passwordMatches = false;
