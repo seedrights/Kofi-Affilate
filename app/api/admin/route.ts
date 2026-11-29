@@ -2,16 +2,18 @@ import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { createAccessCode, hashAccessCode, isValidReferralCode } from "../../../lib/portal-auth";
 import { isNetlifyAdminSession } from "../../../lib/netlify-admin-auth";
+import { getAdminLoginConfig } from "../../../lib/admin-login-config";
 
 export const dynamic = "force-dynamic";
 
 async function adminUser(request: Request) {
-  if (env.ADMIN_ACCESS_CODE) {
-    return await isNetlifyAdminSession(request.headers, env.ADMIN_ACCESS_CODE)
+  const config = await getAdminLoginConfig(env.DB, env.ADMIN_EMAIL, env.ADMIN_ACCESS_CODE);
+  if (config) {
+    return await isNetlifyAdminSession(request.headers, config.signingSecret)
       ? {
       userId: "netlify-admin",
       displayName: "Seed Garden Admin",
-      email: env.ADMIN_EMAIL ?? "admin@seed-garden.local",
+      email: config.email ?? "admin@seed-garden.local",
       fullName: "Seed Garden Admin",
       }
       : null;

@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { headers } from "next/headers";
 import { getChatGPTUser } from "../chatgpt-auth";
 import { isNetlifyAdminSession } from "../../lib/netlify-admin-auth";
+import { getAdminLoginConfig } from "../../lib/admin-login-config";
 import AdminLogin from "./admin-login";
 import AdminConsole from "./admin-console";
 
@@ -9,8 +10,9 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
   const requestHeaders = await headers();
-  if (env.ADMIN_ACCESS_CODE) {
-    const netlifyAdmin = await isNetlifyAdminSession(requestHeaders, env.ADMIN_ACCESS_CODE);
+  const config = await getAdminLoginConfig(env.DB, env.ADMIN_EMAIL, env.ADMIN_ACCESS_CODE);
+  if (config) {
+    const netlifyAdmin = await isNetlifyAdminSession(requestHeaders, config.signingSecret);
     return netlifyAdmin ? <AdminConsole adminName="Seed Garden Admin" /> : <AdminLogin />;
   }
 
