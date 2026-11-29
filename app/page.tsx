@@ -171,7 +171,7 @@ export default function Home() {
     setSelectedDay(`${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-01`);
   }
 
-  const dashboardLink = dashboard ? `/r/${dashboard.affiliate.referralCode}` : "";
+  const dashboardLink = dashboard ? `/${dashboard.affiliate.referralCode.toLowerCase()}` : "";
 
   if (!dashboard) {
     return (
