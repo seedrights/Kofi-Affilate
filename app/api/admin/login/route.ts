@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env } from "@/lib/server-env";
 import { createNetlifyAdminCookie } from "../../../../lib/netlify-admin-auth";
 import { getAdminLoginConfig } from "../../../../lib/admin-login-config";
 import { verifyAccessCode } from "../../../../lib/portal-auth";

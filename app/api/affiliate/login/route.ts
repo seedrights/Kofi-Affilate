@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env } from "@/lib/server-env";
 import { createSessionToken, hashSessionToken, isValidReferralCode, sessionCookie, sessionExpiresAt, verifyAccessCode } from "../../../../lib/portal-auth";
 
 export const dynamic = "force-dynamic";

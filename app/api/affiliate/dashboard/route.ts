@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env } from "@/lib/server-env";
 import { requireAffiliate } from "../../../../lib/portal-auth";
 
 export const dynamic = "force-dynamic";

@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env } from "@/lib/server-env";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { createAccessCode, hashAccessCode, isValidReferralCode } from "../../../lib/portal-auth";
 import { isNetlifyAdminSession } from "../../../lib/netlify-admin-auth";

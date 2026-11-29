@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env } from "@/lib/server-env";
 import { clearSessionCookie, getSessionToken, hashSessionToken } from "../../../../lib/portal-auth";
 
 export async function POST(request: Request) {
