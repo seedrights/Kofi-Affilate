@@ -30,15 +30,21 @@ export async function POST(request: Request) {
   if (!affiliate) return Response.json({ error: "The login ID or password is not correct." }, { status: 401 });
 
   const bucket = Math.floor(Date.now() / (15 * 60 * 1000));
+  let attempts: { attempts: number } | null;
   try {
-    const attempts = await env.DB.prepare("SELECT attempts FROM affiliate_login_attempts WHERE referral_code = ? AND bucket = ?")
+    attempts = await env.DB.prepare("SELECT attempts FROM affiliate_login_attempts WHERE referral_code = ? AND bucket = ?")
       .bind(affiliate.referralCode, bucket).first<{ attempts: number }>();
-    if ((attempts?.attempts ?? 0) >= 10) return Response.json({ error: "Too many attempts. Please wait 15 minutes before trying again." }, { status: 429 });
+  } catch (error) {
+    console.error("Affiliate login attempt lookup failed", error);
+    return Response.json({ error: "Sign-in is temporarily unavailable.", code: "attempt_read", sqlState: (error as { code?: string })?.code ?? null }, { status: 503 });
+  }
+  if ((attempts?.attempts ?? 0) >= 10) return Response.json({ error: "Too many attempts. Please wait 15 minutes before trying again." }, { status: 429 });
+  try {
     await env.DB.prepare(`INSERT INTO affiliate_login_attempts (referral_code, bucket, attempts) VALUES (?, ?, 1)
       ON CONFLICT(referral_code, bucket) DO UPDATE SET attempts = attempts + 1`).bind(affiliate.referralCode, bucket).run();
   } catch (error) {
     console.error("Affiliate login attempt recording failed", error);
-    return Response.json({ error: "Sign-in is temporarily unavailable. Please try again shortly.", code: "attempt_record" }, { status: 503 });
+    return Response.json({ error: "Sign-in is temporarily unavailable.", code: "attempt_write", sqlState: (error as { code?: string })?.code ?? null }, { status: 503 });
   }
 
   let passwordMatches = false;
