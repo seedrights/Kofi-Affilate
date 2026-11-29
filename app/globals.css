@@ -171,6 +171,10 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .status-excluded { background: #f5e5e1; color: #a35446; }
 .table-action { border: 0; background: transparent; color: #87612d; cursor: pointer; font-size: 11px; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .table-action:disabled { opacity: .5; cursor: wait; }
+.payment-assign { display: grid; grid-template-columns: minmax(145px, 1fr) auto; align-items: center; gap: 5px 10px; min-width: 205px; }
+.payment-assign select { width: 100%; min-height: 34px; padding: 6px 26px 6px 9px; border: 1px solid #e5d8c1; border-radius: 8px; appearance: none; background: #fffdf8 linear-gradient(45deg, transparent 50%, #8c7959 50%) calc(100% - 13px) 15px / 5px 5px no-repeat, #fffdf8 linear-gradient(135deg, #8c7959 50%, transparent 50%) calc(100% - 9px) 15px / 5px 5px no-repeat; color: #514635; font: inherit; font-size: 12px; }
+.payment-assign select:focus-visible { outline: 2px solid #a87831; outline-offset: 2px; }
+.payment-assign > small { grid-column: 1 / -1; color: #948873; font-size: 10px; white-space: normal; }
 
 @media (max-width: 900px) {
   .admin-layout { grid-template-columns: 1fr; }

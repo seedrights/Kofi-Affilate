@@ -146,6 +146,27 @@ export async function POST(request: Request) {
     return Response.json({ message: status === "excluded" ? "Payment excluded from totals." : "Payment restored to confirmed totals." });
   }
 
+  if (action === "assignPayment") {
+    const messageId = typeof body.messageId === "string" ? body.messageId : "";
+    const affiliateId = Number(body.affiliateId);
+    if (!messageId || !Number.isInteger(affiliateId) || affiliateId < 1) {
+      return Response.json({ error: "Choose a payment and an affiliate." }, { status: 400 });
+    }
+    const affiliate = await env.DB.prepare("SELECT id, name, referral_code AS referralCode FROM affiliates WHERE id = ? AND active = 1 LIMIT 1")
+      .bind(affiliateId).first<{ id: number; name: string; referralCode: string }>();
+    if (!affiliate) return Response.json({ error: "Choose an active affiliate." }, { status: 400 });
+
+    const result = await env.DB.prepare(`UPDATE payments SET affiliate_id = ?, referral_code = ?, status = 'confirmed'
+      WHERE message_id = ? AND status = 'unverified'`).bind(affiliate.id, affiliate.referralCode, messageId).run();
+    if (!result.meta.changes) return Response.json({ error: "This payment is no longer unverified, or it could not be found. Refresh the page." }, { status: 409 });
+    await audit(user.email, "payment_manually_assigned", messageId, {
+      affiliateId: affiliate.id,
+      referralCode: affiliate.referralCode,
+      reason: "admin_verified_in_kofi",
+    });
+    return Response.json({ message: `Payment assigned to ${affiliate.name} and added to their confirmed totals.` });
+  }
+
   return Response.json({ error: "Unknown admin action." }, { status: 400 });
 }
 
