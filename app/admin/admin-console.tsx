@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Copy, ExternalLink, Leaf, RotateCw, ShieldCheck, UserPlus } from "lucide-react";
+import { Copy, ExternalLink, Leaf, LogOut, RotateCw, ShieldCheck, UserPlus } from "lucide-react";
 
 type Affiliate = {
   id: number;
@@ -77,9 +77,14 @@ export default function AdminConsole({ adminName }: { adminName: string }) {
     setReferralCode("");
   }
 
+  async function signOut() {
+    await fetch("/api/admin/logout", { method: "POST" });
+    window.location.assign("/admin");
+  }
+
   return (
     <main className="admin-shell">
-      <header className="admin-topbar"><a className="brand" href="/"><span className="brand-mark"><Leaf size={18} /></span>Seed Garden</a><div className="admin-who"><ShieldCheck size={16} /> {adminName}<a href="/">Affiliate portal</a></div></header>
+      <header className="admin-topbar"><a className="brand" href="/"><span className="brand-mark"><Leaf size={18} /></span>Seed Garden</a><div className="admin-who"><ShieldCheck size={16} /> {adminName}<a href="/">Affiliate portal</a><button className="small-action" onClick={() => void signOut()} aria-label="Sign out of admin"><LogOut size={14} /></button></div></header>
       <div className="admin-heading"><div className="eyebrow"><span className="eyebrow-dot" /> PORTAL ADMINISTRATION</div><h1>Affiliate garden</h1><p>Manage referrals and review support received through Ko-fi.</p></div>
       {notice && <div className="admin-notice" role="status">{notice}</div>}
       {oneTimeCode && <div className="one-time-code"><div><strong>Copy this access code now</strong><p>It is shown only once. Share it privately with this affiliate.</p><code>{oneTimeCode}</code></div><button className="small-action" onClick={() => void navigator.clipboard.writeText(oneTimeCode)}><Copy size={14} /> Copy</button><button className="dismiss-code" aria-label="Dismiss code" onClick={() => setOneTimeCode("")}>×</button></div>}

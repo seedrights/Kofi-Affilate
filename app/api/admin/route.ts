@@ -1,18 +1,29 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { createAccessCode, hashAccessCode, isValidReferralCode } from "../../../lib/portal-auth";
+import { isNetlifyAdminSession } from "../../../lib/netlify-admin-auth";
 
 export const dynamic = "force-dynamic";
 
-async function adminUser() {
+async function adminUser(request: Request) {
+  if (env.ADMIN_ACCESS_CODE) {
+    return await isNetlifyAdminSession(request.headers, env.ADMIN_ACCESS_CODE)
+      ? {
+      userId: "netlify-admin",
+      displayName: "Seed Garden Admin",
+      email: env.ADMIN_EMAIL ?? "admin@seed-garden.local",
+      fullName: "Seed Garden Admin",
+      }
+      : null;
+  }
   const user = await getChatGPTUser();
   if (!user || !env.ADMIN_EMAIL || user.email.toLowerCase() !== env.ADMIN_EMAIL.toLowerCase()) return null;
   return user;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   if (!env.DB) return Response.json({ error: "The portal database is not connected yet." }, { status: 503 });
-  if (!(await adminUser())) return Response.json({ error: "Admin access is required." }, { status: 403 });
+  if (!(await adminUser(request))) return Response.json({ error: "Admin access is required." }, { status: 403 });
 
   const [affiliateResult, paymentResult, settingResult] = await Promise.all([
     env.DB.prepare("SELECT id, name, referral_code AS referralCode, active FROM affiliates ORDER BY created_at DESC")
@@ -50,7 +61,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   if (!env.DB) return Response.json({ error: "The portal database is not connected yet." }, { status: 503 });
-  const user = await adminUser();
+  const user = await adminUser(request);
   if (!user) return Response.json({ error: "Admin access is required." }, { status: 403 });
   const origin = request.headers.get("origin");
   if (origin !== new URL(request.url).origin) return Response.json({ error: "Cross-site admin requests are not allowed." }, { status: 403 });
@@ -69,6 +80,17 @@ export async function POST(request: Request) {
     const accessCode = createAccessCode();
     const accessHash = await hashAccessCode(accessCode);
     try {
+      const existing = await env.DB.prepare("SELECT id, name, active FROM affiliates WHERE referral_code = ? LIMIT 1")
+        .bind(referralCode).first<{ id: number; name: string; active: number }>();
+      if (existing) {
+        if (existing.active || !existing.name.startsWith("Vacant —")) {
+          return Response.json({ error: "That referral code is already in use. Choose another one." }, { status: 409 });
+        }
+        await env.DB.prepare("UPDATE affiliates SET name = ?, access_hash = ?, active = 1 WHERE id = ?")
+          .bind(name, accessHash, existing.id).run();
+        await audit(user.email, "affiliate_assigned", String(existing.id), { referralCode });
+        return Response.json({ message: `${name} was assigned. Copy their access code now.`, accessCode });
+      }
       const inserted = await env.DB.prepare("INSERT INTO affiliates (name, referral_code, access_hash, active, created_at) VALUES (?, ?, ?, 1, ?) RETURNING id")
         .bind(name, referralCode, accessHash, now).first<{ id: number }>();
       await audit(user.email, "affiliate_created", String(inserted?.id ?? ""), { referralCode });

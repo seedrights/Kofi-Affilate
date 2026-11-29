@@ -1,3 +1,5 @@
+import type { PortalDatabase } from "./portal-database";
+
 const SESSION_COOKIE = "sg_affiliate_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
 const PBKDF2_ITERATIONS = 100_000;
@@ -73,7 +75,7 @@ export function isValidReferralCode(value: string): boolean {
   return /^S[1-6]$/.test(value);
 }
 
-export async function requireAffiliate(request: Request, db: D1Database) {
+export async function requireAffiliate(request: Request, db: PortalDatabase) {
   const token = getSessionToken(request);
   if (!token) return null;
   const tokenHash = await hashSessionToken(token);
